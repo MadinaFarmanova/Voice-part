@@ -1,0 +1,138 @@
+version: "3.1"
+
+nlu:
+- intent: greet
+  examples: |
+    - hi
+    - hello
+    - hey
+    - hey electra
+    - good morning
+    - good evening
+
+- intent: app_login
+  examples: |
+    - I’m back
+    - I am back
+    - I just opened the app
+    - I just logged in
+    - I’m logging in now
+    - I just started ElectraWireless
+
+- intent: ask_device_heating
+  examples: |
+    - is my kettle on
+    - is my Kettle heating
+    - is the kettle heating
+    - is water heating up
+    - what is my kettle doing
+    - is my kettle warming up
+
+- intent: ask_energy_summary
+  examples: |
+    - how much energy did I use today
+    - how much energy did they use today
+    - give me today’s energy summary
+    - what is my daily energy usage
+    - show me my energy summary
+    - how much power did I use today
+
+- intent: ask_overheating_reason
+  examples: |
+    - why did my cooker stop
+    - why did the device pause
+    - why did the kettle shut off
+    - did my cooker overheat
+    - explain the overheating warning
+
+
+
+# nlu:
+# - intent: greet
+#   examples: |
+#     - hey
+#     - hello
+#     - hi
+#     - hello there
+#     - good morning
+#     - good evening
+#     - moin
+#     - hey there
+#     - let's go
+#     - hey dude
+#     - goodmorning
+#     - goodevening
+#     - good afternoon
+
+# - intent: goodbye
+#   examples: |
+#     - cu
+#     - good by
+#     - cee you later
+#     - good night
+#     - bye
+#     - goodbye
+#     - have a nice day
+#     - see you around
+#     - bye bye
+#     - see you later
+
+# - intent: affirm
+#   examples: |
+#     - yes
+#     - y
+#     - indeed
+#     - of course
+#     - that sounds good
+#     - correct
+
+# - intent: deny
+#   examples: |
+#     - no
+#     - n
+#     - never
+#     - I don't think so
+#     - don't like that
+#     - no way
+#     - not really
+
+# - intent: mood_great
+#   examples: |
+#     - perfect
+#     - great
+#     - amazing
+#     - feeling like a king
+#     - wonderful
+#     - I am feeling very good
+#     - I am great
+#     - I am amazing
+#     - I am going to save the world
+#     - super stoked
+#     - extremely good
+#     - so so perfect
+#     - so good
+#     - so perfect
+
+# - intent: mood_unhappy
+#   examples: |
+#     - my day was horrible
+#     - I am sad
+#     - I don't feel very well
+#     - I am disappointed
+#     - super sad
+#     - I'm so sad
+#     - sad
+#     - very sad
+#     - unhappy
+#     - not good
+#     - not very good
+#     - extremly sad
+#     - so saad
+#     - so sad
+
+# - intent: bot_challenge
+#   examples: |
+#     - are you a bot?
+#     - are you a human?
+#     - am I talking to a bot?
+#     - am I talking to a human?

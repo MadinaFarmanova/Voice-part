@@ -1,0 +1,63 @@
+version: "3.1"
+
+intents:
+  - greet
+  - app_login
+  - ask_device_heating
+  - ask_energy_summary
+  - ask_overheating_reason
+
+responses:
+  utter_greet:
+    - text: "Hi, this is ElectraWireless. How can I help with your smart home?"
+
+  utter_app_login:
+    - text: "Welcome back. Your smart home missed you. Ready to get started again."
+
+  utter_kettle_heating:
+    - text: "Water warming to your saved preset."
+
+  utter_energy_summary:
+    - text: "You used 2.4 kWh today — cost ₹14, saved 0.4 kg CO₂. Small actions, big impact."
+
+  utter_overheating_reason:
+    - text: "Kettle reached high temperature and paused automatically. No action needed."
+
+session_config:
+  session_expiration_time: 60
+  carry_over_slots_to_new_session: true
+
+
+
+# intents:
+#   - greet
+#   - goodbye
+#   - affirm
+#   - deny
+#   - mood_great
+#   - mood_unhappy
+#   - bot_challenge
+
+# responses:
+#   utter_greet:
+#   - text: "Hey! How are you?"
+
+#   utter_cheer_up:
+#   - text: "Here is something to cheer you up:"
+#     image: "https://i.imgur.com/nGF1K8f.jpg"
+
+#   utter_did_that_help:
+#   - text: "Did that help you?"
+
+#   utter_happy:
+#   - text: "Great, carry on!"
+
+#   utter_goodbye:
+#   - text: "Bye"
+
+#   utter_iamabot:
+#   - text: "I am a bot, powered by Rasa."
+
+# session_config:
+#   session_expiration_time: 60
+#   carry_over_slots_to_new_session: true

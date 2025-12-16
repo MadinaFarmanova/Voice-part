@@ -1,0 +1,17 @@
+# Python
+venv/
+__pycache__/
+*.pyc
+
+# Audio
+*.wav
+*.mp3
+
+# Rasa
+.rasa/
+models/
+conversation_logs/
+
+# Tooling / cache
+.cache/
+.DS_Store

@@ -1,0 +1,54 @@
+version: "3.1"
+
+stories:
+- story: greet and login
+  steps:
+    - intent: greet
+    - action: utter_greet
+    - intent: app_login
+    - action: utter_app_login
+
+- story: ask kettle heating
+  steps:
+    - intent: ask_device_heating
+    - action: utter_kettle_heating
+
+- story: ask energy summary
+  steps:
+    - intent: ask_energy_summary
+    - action: utter_energy_summary
+
+- story: ask overheating reason
+  steps:
+    - intent: ask_overheating_reason
+    - action: utter_overheating_reason
+
+
+# stories:
+
+# - story: happy path
+#   steps:
+#   - intent: greet
+#   - action: utter_greet
+#   - intent: mood_great
+#   - action: utter_happy
+
+# - story: sad path 1
+#   steps:
+#   - intent: greet
+#   - action: utter_greet
+#   - intent: mood_unhappy
+#   - action: utter_cheer_up
+#   - action: utter_did_that_help
+#   - intent: affirm
+#   - action: utter_happy
+
+# - story: sad path 2
+#   steps:
+#   - intent: greet
+#   - action: utter_greet
+#   - intent: mood_unhappy
+#   - action: utter_cheer_up
+#   - action: utter_did_that_help
+#   - intent: deny
+#   - action: utter_goodbye
