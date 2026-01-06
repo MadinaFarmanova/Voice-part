@@ -1,6 +1,6 @@
 import requests
-from gtts import gTTS
-from playsound import playsound
+# from gtts import gTTS
+# from playsound import playsound
 import os
 import uuid
 import numpy as np
@@ -12,6 +12,12 @@ import re
 from pathlib import Path
 import datetime
 import collections
+# from piper import PiperVoice
+import winsound
+import wave
+import subprocess
+import json
+import pvorca
 
 
 class RasaVoiceAssistant:
@@ -47,6 +53,49 @@ class RasaVoiceAssistant:
         self.full_transcript = [
             {"role": "system", "content": "Voice assistant started."}
         ]
+
+# -------------------------------
+# Piper TTS setup
+# -------------------------------
+
+        # self.piper_exe = r"C:\CS\MIS\hangout\rasa_project\models\piper\piper\piper.exe"
+        # self.piper_model = r"C:\CS\MIS\hangout\rasa_project\models\piper\en_US-lessac-medium.onnx"
+        # self.piper_cfg = self.piper_model + ".json"
+
+        # # Safety checks
+        # assert os.path.exists(self.piper_exe), f"Missing piper.exe: {self.piper_exe}"
+        # assert os.path.exists(self.piper_model), f"Missing model: {self.piper_model}"
+        # assert os.path.exists(self.piper_cfg), f"Missing config: {self.piper_cfg}"
+
+        # # Load sample rate from config
+        # with open(self.piper_cfg, "r", encoding="utf-8") as f:
+        #     cfg = json.load(f)
+
+        # self.piper_sample_rate = int(cfg["audio"]["sample_rate"])
+
+# -------------------------------
+# Orca TTS setup
+# -------------------------------
+
+        self.pv_access_key = os.environ.get("PICOVOICE_ACCESS_KEY", "").strip()
+        self.orca_model_path = None  # optional: path to .pv voice model
+        self.orca = None
+
+        if self.pv_access_key:
+            try:
+                if self.orca_model_path:
+                    self.orca = pvorca.create(access_key=self.pv_access_key, model_path=self.orca_model_path)
+                else:
+                    self.orca = pvorca.create(access_key=self.pv_access_key)
+                print(f"[Orca] Ready. sample_rate={self.orca.sample_rate}")
+            except Exception as e:
+                print("Orca init error:", e)
+                self.orca = None
+        else:
+            print("WARNING: PICOVOICE_ACCESS_KEY not set. Orca won't run.")
+
+
+
 
 # =========================================================
 # Recording in chuncks from mic
@@ -222,29 +271,282 @@ class RasaVoiceAssistant:
 
         return replies
 
-    # =========================================================
-    # ---------- TTS using gTTS----------
-    # =========================================================
-    def speak(self, text: str):
-        print("Bot:", text)
+    # # =========================================================
+    # # ---------- TTS using Piper----------
+    # # =========================================================
+    # def speak(self, text: str):
+    #     print("Bot:", text)
 
-        filename = f"tts_{uuid.uuid4().hex}.mp3"
+    #     stream = None
+    #     p = None
+    #     try:
+    #         p = subprocess.Popen(
+    #             [self.piper_exe, "-m", self.piper_model, "-c", self.piper_cfg, "--output_raw"],
+    #             stdin=subprocess.PIPE,
+    #             stdout=subprocess.PIPE,
+    #             stderr=subprocess.PIPE,
+    #             bufsize=0,
+    #         )
+
+    #         p.stdin.write((text.strip() + "\n").encode("utf-8"))
+    #         p.stdin.close()
+
+    #         bytes_per_frame = 2  # int16 mono
+    #         frames_per_buffer = 4096
+
+    #         # open output stream immediately
+    #         stream = self.p.open(
+    #             format=pyaudio.paInt16,
+    #             channels=1,
+    #             rate=self.piper_sample_rate,
+    #             output=True,
+    #             frames_per_buffer=frames_per_buffer,
+    #         )
+
+    #         while True:
+    #             audio = p.stdout.read(frames_per_buffer * bytes_per_frame)
+    #             if not audio:
+    #                 break
+    #             stream.write(audio)
+
+    #         rc = p.wait(timeout=5)
+    #         if rc != 0:
+    #             err = p.stderr.read().decode("utf-8", errors="ignore")
+    #             print("Piper exited with code", rc)
+    #             if err.strip():
+    #                 print("Piper stderr:\n", err)
+
+    #     except Exception as e:
+    #         print("Piper TTS error:", e)
+
+    #     finally:
+    #         if stream is not None:
+    #             stream.stop_stream()
+    #             stream.close()
+    #         if p is not None:
+    #             try:
+    #                 p.kill()
+    #             except:
+    #                 pass
+
+
+
+
+    # def split_sentences(self, text: str) -> list[str]:
+    #     # Simple sentence splitter (good enough for Phase 1)
+    #     parts = re.split(r'(?<=[.!?])\s+', (text or "").strip())
+    #     return [p.strip() for p in parts if p.strip()]
+
+    # def speak_sentence_stream(self, text: str):
+    #     # Speak sentence 1 immediately, then sentence 2, etc.
+    #     for sentence in self.split_sentences(text):
+    #         self.speak(sentence)
+
+# =========================================================
+# ---------- TTS using Orca (Rasa-compatible + future LLM-stream compatible) ----------
+# =========================================================
+
+    def _token_to_chunks(self, token_iter, min_chars=40, max_chars=120):
+        """
+        Buffers tiny token/delta pieces into speakable chunks.
+        Emits on punctuation OR once enough characters accumulated.
+        """
+        buf = ""
+        punct = set(".!?;:,")
+
+        for tok in token_iter:
+            if not tok:
+                continue
+            buf += str(tok)
+
+            # Emit when buffer ends with punctuation or is big enough
+            if (buf and buf[-1] in punct) or (len(buf) >= min_chars):
+                # If too long, split at last space before max_chars
+                while len(buf) > max_chars:
+                    cut = buf.rfind(" ", 0, max_chars)
+                    if cut == -1:
+                        cut = max_chars
+                    yield buf[:cut].strip() + " "
+                    buf = buf[cut:].lstrip()
+
+                if buf.strip():
+                    yield buf.strip() + " "
+                buf = ""
+
+        if buf.strip():
+            yield buf.strip() + " "
+
+
+    def speak_from_llm_stream(self, token_iter):
+        """
+        True streaming entry point:
+        - token_iter yields text pieces (tokens/deltas) as they arrive
+        - streams text into Orca
+        - plays PCM as soon as it becomes available (single-thread)
+
+        Works both for:
+        - real token streaming (future LLM)
+        - pseudo streaming (Rasa chunk generator)
+        """
+        if self.orca is None:
+            print("Orca not initialized (set PICOVOICE_ACCESS_KEY).")
+            return
+
+        import numpy as np
+
+        audio_out = None
+        orca_stream = None
 
         try:
-            # Converting text -> speech file
-            tts = gTTS(text=text, lang="en") 
-            tts.save(filename)
+            # Open speaker output stream using Orca's sample rate
+            audio_out = self.p.open(
+                format=pyaudio.paInt16,
+                channels=1,
+                rate=self.orca.sample_rate,
+                output=True,
+                frames_per_buffer=2048,
+            )
 
-            # Playing the audio file
-            playsound(filename)
+            # Open Orca streaming synthesizer
+            orca_stream = self.orca.stream_open()
+
+            # Feed chunked text into Orca and play returned PCM immediately
+            for chunk in self._token_to_chunks(token_iter):
+                pcm = orca_stream.synthesize(chunk)
+                if pcm is None:
+                    continue
+
+                # Orca may return bytes or a list[int] depending on platform/version
+                if isinstance(pcm, (bytes, bytearray, memoryview)):
+                    audio_out.write(pcm)
+                else:
+                    audio_out.write(np.asarray(pcm, dtype=np.int16).tobytes())
+
+            # Flush remaining buffered audio
+            pcm = orca_stream.flush()
+            if pcm is not None:
+                if isinstance(pcm, (bytes, bytearray, memoryview)):
+                    audio_out.write(pcm)
+                else:
+                    audio_out.write(np.asarray(pcm, dtype=np.int16).tobytes())
 
         except Exception as e:
-            print("TTS error:", e)
+            print("Orca streaming TTS error:", e)
 
         finally:
-            # Cleaning up temp file
-            if os.path.exists(filename):
-                os.remove(filename)
+            if orca_stream is not None:
+                try:
+                    orca_stream.close()
+                except:
+                    pass
+
+            if audio_out is not None:
+                try:
+                    audio_out.stop_stream()
+                    audio_out.close()
+                except:
+                    pass
+
+
+    def speak_orca_chunked(self, text: str):
+        """
+        Rasa-compatible helper:
+        Rasa returns full text (non-streaming), so we chunk it into a generator
+        and reuse the streaming Orca pipeline.
+        """
+        if not text or not text.strip():
+            return
+
+        # Turn the full reply into a chunk stream (sentences/phrases)
+        def gen():
+            parts = re.split(r"(?<=[.!?])\s+", text.strip())
+            for p in parts:
+                p = p.strip()
+                if p:
+                    yield p + " "
+
+        self.speak_from_llm_stream(gen())
+
+# # =========================================================
+# # ---------- TTS using Orca---------- for LLM token by token
+# # =========================================================
+
+#     def _token_to_chunks(self, token_iter, min_chars=40, max_chars=120):
+#         buf = ""
+#         punct = set(".!?;:,")
+#         for tok in token_iter:
+#             if not tok:
+#                 continue
+#             buf += tok
+
+#             # Emit when we have a bit of text or punctuation ends a phrase
+#             if (buf and buf[-1] in punct) or (len(buf) >= min_chars):
+#                 # split long buffer at space
+#                 while len(buf) > max_chars:
+#                     cut = buf.rfind(" ", 0, max_chars)
+#                     if cut == -1:
+#                         cut = max_chars
+#                     yield buf[:cut].strip() + " "
+#                     buf = buf[cut:].lstrip()
+
+#                 yield buf.strip() + " "
+#                 buf = ""
+
+#         if buf.strip():
+#             yield buf.strip() + " "
+
+#     def speak_from_llm_stream(self, token_iter):
+#         """
+#         token_iter yields LLM text pieces (tokens/deltas) as they arrive.
+#         We stream them into Orca and play PCM immediately (single-thread).
+#         """
+#         if self.orca is None:
+#             print("Orca not initialized (set PICOVOICE_ACCESS_KEY).")
+#             return
+
+#         audio_out = None
+#         orca_stream = None
+
+#         try:
+#             # open audio output
+#             audio_out = self.p.open(
+#                 format=pyaudio.paInt16,
+#                 channels=1,
+#                 rate=self.orca.sample_rate,
+#                 output=True,
+#                 frames_per_buffer=2048,
+#             )
+
+#             # open Orca stream
+#             orca_stream = self.orca.stream_open()
+
+#             # feed text chunks as LLM generates them
+#             for chunk in self._token_to_chunks(token_iter):
+#                 pcm = orca_stream.synthesize(chunk)
+#                 if pcm is not None:
+#                     audio_out.write(pcm)
+
+#             # flush remaining audio
+#             pcm = orca_stream.flush()
+#             if pcm is not None:
+#                 audio_out.write(pcm)
+
+#         except Exception as e:
+#             print("Orca streaming TTS error:", e)
+
+#         finally:
+#             if orca_stream is not None:
+#                 try:
+#                     orca_stream.close()
+#                 except:
+#                     pass
+#             if audio_out is not None:
+#                 try:
+#                     audio_out.stop_stream()
+#                     audio_out.close()
+#                 except:
+#                     pass
+
 
 
 
@@ -299,8 +601,8 @@ class RasaVoiceAssistant:
 
     def run(self):
         """
-        Main loop:
-        record (TEN-VAD inside) -> transcribe (SenseVoice) -> send to Rasa -> log -> speak.
+        Main loop (Rasa version):
+        record (TEN-VAD inside) -> transcribe (SenseVoice) -> send to Rasa -> log -> speak (Orca chunked).
         """
         print("Say something to talk to your Rasa assistant. Say 'stop' to exit.")
         self.start_new_conversation()
@@ -331,22 +633,172 @@ class RasaVoiceAssistant:
                     print("Stopping voice assistant.")
                     break
 
+                # ---------------------------
+                # Rasa call (non-streaming)
+                # ---------------------------
                 replies = self.send_to_rasa(text)
 
+                # ---------------------------
+                # Speak replies using Orca (chunked streaming TTS)
+                # ---------------------------
                 for r in replies:
-                    if not r:
+                    if not r or not r.strip():
                         continue
+
                     self.full_transcript.append({"role": "assistant", "content": r})
                     self.log_line("BOT", r)
-                    self.speak(r)
+
+                    # NEW: replace Piper sentence stream with Orca chunked stream
+                    # You implement speak_orca_chunked(text) separately.
+                    self.speak_orca_chunked(r)
 
         except KeyboardInterrupt:
             print("\nStopped by user (Ctrl+C).")
 
         finally:
+            # Free Orca resources (if you added self.orca in __init__)
+            if getattr(self, "orca", None) is not None:
+                try:
+                    self.orca.delete()
+                except:
+                    pass
+                self.orca = None
+
             if self.p is not None:
                 self.p.terminate()
                 self.p = None
+
+
+#    token-by_token llm
+    # def run(self):
+    #     """
+    #     Main loop:
+    #     record (TEN-VAD inside) -> transcribe (SenseVoice) -> LLM stream -> Orca stream -> log
+    #     """
+    #     print("Say something to talk to your assistant. Say 'stop' to exit.")
+    #     self.start_new_conversation()
+
+    #     try:
+    #         while True:
+    #             pcm = self.record_chunk()
+    #             if pcm.size == 0:
+    #                 print("No speech captured, skipping.")
+    #                 continue
+
+    #             try:
+    #                 text, lang, emotion, event_type = self.transcribe_with_sensevoice(pcm)
+    #             except Exception as e:
+    #                 print("Could not transcribe audio:", e)
+    #                 continue
+
+    #             if not text or not text.strip():
+    #                 print("Empty transcript, skipping.")
+    #                 continue
+
+    #             print(f"You said: {text}")
+
+    #             self.full_transcript.append({"role": "user", "content": text})
+    #             self.log_line("USER", text, lang=lang, emotion=emotion, event_type=event_type)
+
+    #             if self.is_exit_command(text):
+    #                 print("Stopping voice assistant.")
+    #                 break
+
+    #             # ---------------------------------------------------------
+    #             # 1) Ask the LLM (STREAMING)
+    #             #    This yields tokens/deltas like: "Hel", "lo", " world", "!"
+    #             # ---------------------------------------------------------
+    #             token_iter = self.llm_stream(text)
+
+    #             # Optional: log the final assistant text (we'll collect it)
+    #             assistant_text_parts = []
+
+    #             def token_tap():
+    #                 for tok in token_iter:
+    #                     if tok:
+    #                         assistant_text_parts.append(tok)
+    #                     yield tok
+
+    #             # ---------------------------------------------------------
+    #             # 2) Speak while LLM is generating (Orca STREAMING)
+    #             # ---------------------------------------------------------
+    #             self.speak_from_llm_stream(token_tap())
+
+    #             # ---------------------------------------------------------
+    #             # 3) After speaking, commit assistant message to transcript/log
+    #             # ---------------------------------------------------------
+    #             final_reply = "".join(assistant_text_parts).strip()
+    #             if final_reply:
+    #                 self.full_transcript.append({"role": "assistant", "content": final_reply})
+    #                 self.log_line("BOT", final_reply)
+
+    #     except KeyboardInterrupt:
+    #         print("\nStopped by user (Ctrl+C).")
+
+    #     finally:
+    #         # IMPORTANT: Free Orca resources
+    #         if getattr(self, "orca", None) is not None:
+    #             try:
+    #                 self.orca.delete()
+    #             except:
+    #                 pass
+    #             self.orca = None
+
+    #         if self.p is not None:
+    #             self.p.terminate()
+    #             self.p = None
+
+#  probably piper
+    # def run(self):
+    #     """
+    #     Main loop:
+    #     record (TEN-VAD inside) -> transcribe (SenseVoice) -> send to Rasa -> log -> speak.
+    #     """
+    #     print("Say something to talk to your Rasa assistant. Say 'stop' to exit.")
+    #     self.start_new_conversation()
+
+    #     try:
+    #         while True:
+    #             pcm = self.record_chunk()
+    #             if pcm.size == 0:
+    #                 print("No speech captured, skipping.")
+    #                 continue
+
+    #             try:
+    #                 text, lang, emotion, event_type = self.transcribe_with_sensevoice(pcm)
+    #             except Exception as e:
+    #                 print("Could not transcribe audio:", e)
+    #                 continue
+
+    #             if not text or not text.strip():
+    #                 print("Empty transcript, skipping.")
+    #                 continue
+
+    #             print(f"You said: {text}")
+
+    #             self.full_transcript.append({"role": "user", "content": text})
+    #             self.log_line("USER", text, lang=lang, emotion=emotion, event_type=event_type)
+
+    #             if self.is_exit_command(text):
+    #                 print("Stopping voice assistant.")
+    #                 break
+
+    #             replies = self.send_to_rasa(text)
+
+    #             for r in replies:
+    #                 if not r:
+    #                     continue
+    #                 self.full_transcript.append({"role": "assistant", "content": r})
+    #                 self.log_line("BOT", r)
+    #                 self.speak_sentence_stream(r)
+
+    #     except KeyboardInterrupt:
+    #         print("\nStopped by user (Ctrl+C).")
+
+    #     finally:
+    #         if self.p is not None:
+    #             self.p.terminate()
+    #             self.p = None
 
 if __name__ == "__main__":
     assistant = RasaVoiceAssistant()
