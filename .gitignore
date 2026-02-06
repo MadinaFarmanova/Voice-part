@@ -15,3 +15,14 @@ conversation_logs/
 # Tooling / cache
 .cache/
 .DS_Store
+
+# Secrets
+.env
+**/.env
+
+# Native binaries (don’t commit)
+*.dll
+*.pdb
+
+# Vendor folders
+rnnoise-main/
