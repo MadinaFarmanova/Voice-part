@@ -154,22 +154,37 @@ class VoiceService:
              results["health_signals_error"] = str(e)
 
         # 4. KICK OFF BACKGROUND JOBS (Week 9 Architecture)
-        # Instead of blocking the user, we queue the heavy processing to be done later.
+        # We push this into the actual `background_jobs` table in the database.
         job_id = str(uuid.uuid4())
         
-        # In a real system, you would push this into Redis/Celery or your `background_jobs` table.
-        # For now, we simulate queuing it.
+        input_data = {
+            "audio_file": audio_file_path,
+            "transcript": transcript,
+            "session_id": session_id
+        }
+        
         async_job = {
             "job_id": job_id,
             "user_id": user_id,
             "session_id": session_id,
             "job_type": "deep_voice_analysis", # This worker will run Neuro/Respiratory/Spectral analysis
             "status": "pending",
-            "audio_file": audio_file_path,
-            "transcript": transcript
+            "input_data": input_data
         }
         
-        logger.info(f"Queued background deep analysis job: {job_id}")
+        try:
+            self.db_adapter.insert_background_job(
+                job_id=job_id,
+                job_type=async_job["job_type"],
+                user_id=async_job["user_id"],
+                status=async_job["status"],
+                input_data=async_job["input_data"]
+            )
+            logger.info(f"Queued real DB background analysis job: {job_id}")
+        except Exception as e:
+            logger.error(f"Failed to queue background job {job_id} to DB: {e}")
+            async_job["error"] = str(e)
+
         results["async_jobs_queued"].append(async_job)
 
         return results

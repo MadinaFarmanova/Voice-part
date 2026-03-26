@@ -129,3 +129,23 @@ class PostgresDBInterface:
             conn.commit()
         finally:
             conn.close()
+
+    def insert_background_job(self, job_id, job_type, user_id, status, input_data):
+        conn = self.get_connection()
+        cursor = conn.cursor()
+        try:
+            cursor.execute("""
+                INSERT INTO background_jobs 
+                (id, job_type, user_id, status, input_data, created_at)
+                VALUES (%s, %s, %s, %s, %s, %s)
+            """, (
+                str(job_id),
+                job_type,
+                str(user_id) if user_id else None,
+                status,
+                json.dumps(input_data),
+                datetime.datetime.utcnow().isoformat()
+            ))
+            conn.commit()
+        finally:
+            conn.close()

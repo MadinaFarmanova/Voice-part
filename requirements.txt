@@ -100,3 +100,4 @@ apscheduler
 rq
 redis
 python-dotenv
+python-multipart

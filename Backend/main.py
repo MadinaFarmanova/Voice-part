@@ -3,6 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from Backend.api.routes import insights
+from Backend.api.routes import interaction
 from Backend.jobs.scheduler import start_scheduler, stop_scheduler
 
 
@@ -34,6 +35,7 @@ app.add_middleware(
 # Include Routers
 # IMPORTANT: your insights router file should NOT also prefix "/api/voice"
 app.include_router(insights.router, prefix="/api/voice", tags=["Voice Insights"])
+app.include_router(interaction.router, prefix="/api/interaction", tags=["Interaction"])
 
 
 @app.get("/")

@@ -18,7 +18,7 @@ from Backend.services.neuro_speech_analyzer import NeuroSpeechAnalyzer
 from Backend.services.wellness_insights_generator import WellnessInsightsGenerator
 
 load_dotenv()
-DB_URL = os.environ.get("DATABASE_URL", "postgresql://user:password@localhost:5432/voice_db")
+DB_URL = os.environ.get("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/voice_db")
 
 # ---------------------------------------------------------
 # Logging
